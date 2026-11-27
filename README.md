@@ -22,19 +22,36 @@ navegador, como a cualquier página, desde la computadora, la tablet o el celula
    Emiliano. El sistema te pide ahí mismo que la cambies por una tuya, de 10
    caracteres o más. Esa ya la sabés solo vos.
 
-Cada persona tiene **su propio usuario**: nadie comparte contraseña. Si te
-olvidás la tuya, avisale a Emiliano y te da una provisoria nueva.
+Cada persona tiene **su propio usuario**: nadie comparte contraseña. **Las
+contraseñas de tu equipo las ponés vos** (Configuración → Usuarios): se la
+pasás a cada uno y ellos no la pueden cambiar. Si alguien se la olvida, le
+ponés una nueva ahí mismo.
 
 Para salir: el botón de la flechita, abajo a la izquierda, al lado de tu nombre.
 
 ### Qué ve cada uno
 
 - **Ricardo (administrador):** todo — historia clínica, evaluaciones, fotos,
-  marcado, finanzas y los usuarios del equipo.
-- **Recepción:** datos de contacto de los pacientes y **la agenda completa** (puede
-  dar, mover y cancelar turnos). **No ve** historias clínicas, fotos ni finanzas:
-  ni siquiera escribiendo la dirección a mano, porque el que no se las entrega es
-  el servidor.
+  marcado, finanzas, los usuarios del equipo y el **historial**.
+- **El resto del equipo:** todos ven los datos de contacto de los pacientes y
+  **la agenda completa**. Lo demás lo decidís vos por persona, con casillas, en
+  Configuración → Usuarios:
+  - **Historia clínica y evaluaciones**
+  - **Fotos y marcados**
+  - **Finanzas** (todo, y la cuenta de cada paciente)
+  - **Registrar cobros**: anota un cobro desde la ficha del paciente, pero no ve
+    Finanzas ni lo que el paciente ya pagó.
+
+  Lo que no tiene tildado no lo ve ni escribiendo la dirección a mano, porque el
+  que no se lo entrega es el servidor.
+
+### Historial
+
+En el menú, **Historial** (solo vos lo ves): cada alta, cambio y borrado que
+hace cualquiera del equipo, y cada vez que alguien entra, con día y hora. Se
+puede filtrar por persona, por tema y por fechas, y tocando una línea se ve qué
+cambió (antes y después). Desde la ficha de un paciente, el botón **Historial**
+muestra solo lo de ese paciente. Nadie puede borrar ni corregir el historial.
 
 ### Si algo falla o tenés una duda
 

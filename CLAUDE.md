@@ -118,15 +118,20 @@ Mismo molde que el sistema DPRD. Vive en el VPS de Emiliano (Hostinger) con
 
 ## Seguridad en internet (no aflojar)
 
-- **Contraseñas provisorias.** `equipo.debe_cambiar_clave` lo maneja SOLO el
-  servidor (`pb_hooks/seguridad.pb.js`): se prende cuando la contraseña la pone
-  otro (admin, superusuario, alta nueva) y se apaga cuando la persona cambia la
-  suya. El guard `requiereSesion()` manda a `/cambiar-clave/` mientras esté
-  prendido. Mínimo 10 caracteres (`LARGO_MINIMO_CLAVE` espeja el `min` del campo).
-- **Nadie se sube el rol.** La `updateRule` de `equipo` deja que cada uno edite
-  su registro (hace falta para cambiar la contraseña) pero rechaza el pedido si
-  trae `rol`, `activo`, `verified` o `debe_cambiar_clave`. Si se agrega otro
-  campo de privilegio a `equipo`, sumarlo a esa regla.
+- **Las contraseñas del equipo las maneja el administrador** (pedido de Ricardo,
+  27/11/2026). La `updateRule` de `equipo` es `rol = 'admin'`: nadie más edita
+  ningún usuario, ni el suyo, así que nadie se sube el rol ni los permisos ni
+  se cambia la contraseña. `debe_cambiar_clave` (obliga a pasar por
+  `/cambiar-clave/`) queda solo para administradores a los que la contraseña
+  se la puso otro; lo decide `pb_hooks/seguridad.pb.js`. Mínimo 10 caracteres
+  (`LARGO_MINIMO_CLAVE` espeja el `min` del campo).
+- **Historial de cambios** (`historial`, migración `1756000180`): lo escribe
+  SOLO `pb_hooks/historial.pb.js` (+ `lib_historial.js`) en cada alta, cambio y
+  borrado hecho por API sobre pacientes, historias, evaluaciones, fotos,
+  marcados, turnos, movimientos y equipo, y en cada ingreso. Reglas de
+  escritura en `null`: nadie lo carga, corrige ni borra desde el sistema. Lo
+  ve solo el admin (`/historial/`). Nunca anota contraseñas. Si se agrega una
+  collection con datos de pacientes, sumarla a `SECCIONES_CON_HISTORIAL`.
 - **Límite de intentos** (`settings.rateLimits`, migración `1756000160`): 8
   ingresos por minuto por IP. La IP real sale de
   `X-Forwarded-For` (Traefik); sin eso todos comparten la misma.
@@ -177,9 +182,22 @@ Se aplican **dos veces**:
 1. **En el servidor** (reglas de las collections, en las migraciones). Es la barrera real.
 2. **En el navegador** (`lib/auth.ts`), solo para no mostrar botones que van a fallar.
 
-Regla de negocio del cliente: **recepción NO ve historias clínicas ni fotos.**
-`historias`, `evaluaciones`, `fotos`, `marcados` y `movimientos` están cerradas a
-`admin` / `medico`. `pacientes` y `turnos` las ve todo el equipo.
+Desde el 27/11/2026 lo que ve cada uno **no sale del rol sino de cuatro
+casillas por usuario** (`equipo.ver_historia`, `ver_fotos`, `ver_finanzas`,
+`cobrar`), que tilda el admin en Configuración → Usuarios. El admin ve todo
+siempre. El rol solo propone las casillas al elegirlo (médico: todas;
+recepción: ninguna).
+
+| Casilla | Abre (servidor) | En pantalla (`data-solo`) |
+|---|---|---|
+| `ver_historia` | `historias`, `evaluaciones` | `historia` |
+| `ver_fotos` | `fotos`, `marcados` | `fotos` |
+| `ver_finanzas` | `movimientos` completo | `finanzas` |
+| `cobrar` | solo CREAR un ingreso de un paciente, firmado por sí mismo | `cobrar` |
+
+`pacientes` y `turnos` los ve todo el equipo. En el navegador,
+`aplicarPermisos()` (`lib/auth.ts`) saca lo marcado con `data-solo`. El
+borrado de pacientes sigue siendo `admin` / `medico`.
 
 ## Landmines conocidas
 

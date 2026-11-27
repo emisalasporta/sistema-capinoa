@@ -170,6 +170,12 @@ import AppLayout from "../../layouts/AppLayout.astro";
       cargar();
     }, 280);
   });
+  // Si se llega con un estado ya elegido (ej. desde el panel: "En tratamiento").
+  const estadoPedido = new URLSearchParams(location.search).get("estado");
+  if (estadoPedido && [...filtroEstado.options].some((o) => o.value === estadoPedido)) {
+    filtroEstado.value = estadoPedido;
+  }
+
   filtroEstado.addEventListener("change", () => {
     pagina = 1;
     cargar();

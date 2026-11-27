@@ -1,0 +1,371 @@
+---
+/**
+ * Historial de cambios (solo administrador).
+ *
+ * Muestra lo que anota el servidor en la collection `historial`
+ * (pb_hooks/historial.pb.js): cada alta, cambio y borrado, y cada ingreso al
+ * sistema, con quién, cuándo y sobre qué paciente. Tocando una línea se ve
+ * el detalle campo por campo (antes → después).
+ *
+ * Nadie puede escribir ni borrar el historial desde el sistema: solo leerlo,
+ * y solo el administrador (la regla está en el servidor).
+ */
+import AppLayout from "../../layouts/AppLayout.astro";
+---
+
+<AppLayout titulo="Historial" subtitulo="Quién hizo qué en el sistema, y cuándo">
+  <section class="card pad" id="contenido">
+    <p class="section-desc" style="margin-top:0">
+      Cada vez que alguien da de alta, cambia o borra algo, queda anotado acá. También
+      cada vez que alguien entra al sistema. Tocá una línea para ver qué cambió.
+      Nadie puede borrar ni corregir este historial.
+    </p>
+
+    <div class="toolbar">
+      <div class="field" style="min-width:190px">
+        <label for="fQuien">Persona</label>
+        <select id="fQuien"><option value="">Todo el equipo</option></select>
+      </div>
+      <div class="field" style="min-width:190px">
+        <label for="fSeccion">Qué</label>
+        <select id="fSeccion">
+          <option value="">Todo</option>
+          <option value="pacientes">Datos de pacientes</option>
+          <option value="historias">Historia clínica</option>
+          <option value="evaluaciones">Evaluaciones</option>
+          <option value="fotos">Fotos</option>
+          <option value="marcados">Marcados</option>
+          <option value="turnos">Turnos</option>
+          <option value="movimientos">Cobros y gastos</option>
+          <option value="equipo">Usuarios</option>
+          <option value="ingreso">Ingresos al sistema</option>
+        </select>
+      </div>
+      <div class="field" style="min-width:150px">
+        <label for="fDesde">Desde</label>
+        <input type="date" id="fDesde" />
+      </div>
+      <div class="field" style="min-width:150px">
+        <label for="fHasta">Hasta</label>
+        <input type="date" id="fHasta" />
+      </div>
+    </div>
+
+    <div id="filtroPaciente" class="hidden" style="margin-bottom:var(--esp-3)"></div>
+
+    <div id="lista"><div class="vacio">Cargando…</div></div>
+
+    <div class="toolbar hidden" id="zonaMas" style="justify-content:center; margin-top:var(--esp-3)">
+      <button class="btn btn-ghost btn-sm" id="verMas">Ver más</button>
+    </div>
+  </section>
+
+  <section class="card pad hidden" id="bloqueado">
+    <div class="vacio"><b>Sección reservada al administrador</b>El historial de cambios lo ve solo quien administra el sistema.</div>
+  </section>
+</AppLayout>
+
+<script>
+  import { pb } from "../../lib/pocketbase";
+  import { puedeAdministrar, NOMBRE_ROL, PERMISOS } from "../../lib/auth";
+  import {
+    esc, fecha, hora, legible, enlace, momentoLocal, rangoDeMomentos, fechaLarga,
+    ESTADOS_PACIENTE, ESTADOS_TURNO, TIPOS_TURNO, TIPOS_EVALUACION, TOMAS, MOMENTOS,
+    CATEGORIAS, MEDIOS_PAGO, COMO_LLEGO,
+  } from "../../lib/ui";
+  import { buscarPregunta } from "../../lib/cuestionario";
+
+  if (!puedeAdministrar()) {
+    document.getElementById("contenido")?.remove();
+    document.getElementById("bloqueado")?.classList.remove("hidden");
+  } else {
+    arrancar();
+  }
+
+  /* ───────── Cómo se muestra cada cosa ───────── */
+
+  const ETIQUETA_SECCION: Record<string, string> = {
+    pacientes: "Paciente",
+    historias: "Historia clínica",
+    evaluaciones: "Evaluación",
+    fotos: "Fotos",
+    marcados: "Marcados",
+    turnos: "Agenda",
+    movimientos: "Finanzas",
+    equipo: "Usuarios",
+  };
+
+  const TONO_ACCION: Record<string, string> = {
+    crear: "good",
+    editar: "info",
+    borrar: "bad",
+    ingreso: "neutral",
+  };
+  const TEXTO_ACCION: Record<string, string> = {
+    crear: "Alta",
+    editar: "Cambio",
+    borrar: "Borrado",
+    ingreso: "Ingreso",
+  };
+
+  const NOMBRE_CAMPO: Record<string, string> = {
+    apellido: "Apellido",
+    nombre: "Nombre",
+    dni: "DNI",
+    telefono: "Teléfono",
+    email: "Usuario / correo",
+    fecha_nacimiento: "Fecha de nacimiento",
+    domicilio: "Domicilio",
+    localidad: "Localidad",
+    ocupacion: "Profesión / actividad",
+    como_llego: "Cómo llegó",
+    como_llego_detalle: "Cómo llegó (detalle)",
+    fecha_primera_consulta: "Primera consulta",
+    medico: "Médico",
+    observaciones: "Observaciones",
+    alergias: "Alergias",
+    estado: "Estado",
+    inicio: "Inicio",
+    fin: "Fin",
+    tipo: "Tipo",
+    nombre_libre: "Nombre (no paciente)",
+    telefono_libre: "Teléfono (no paciente)",
+    profesional: "Profesional",
+    notas: "Notas",
+    concepto: "Concepto",
+    monto: "Monto",
+    categoria: "Categoría",
+    medio_pago: "Medio de pago",
+    paciente: "Paciente",
+    creado_por: "Cargado por",
+    subido_por: "Subido por",
+    toma: "Toma",
+    toma_otra: "Toma (cuál)",
+    momento: "Momento",
+    archivo: "Archivo",
+    titulo: "Título",
+    trazos: "Dibujo",
+    rol: "Rol",
+    matricula: "Matrícula",
+    activo: "Puede iniciar sesión",
+    contraseña: "Contraseña",
+    diagnostico_principal: "Diagnóstico principal",
+    proximo_control: "Próximo control",
+  };
+  for (const p of PERMISOS) NOMBRE_CAMPO[p.clave] = `Permiso: ${p.texto.toLowerCase()}`;
+
+  function nombreCampo(clave: string): string {
+    const punto = clave.indexOf(".");
+    if (punto > 0) {
+      const id = clave.slice(punto + 1);
+      return buscarPregunta(id)?.label ?? legible(id);
+    }
+    return NOMBRE_CAMPO[clave] ?? legible(clave);
+  }
+
+  /** Traduce un valor guardado a algo que se lea. */
+  function valorLegible(seccion: string, clave: string, v: string): string {
+    if (v === "" || v === null || v === undefined) return "—";
+    const texto = (m: Record<string, any>) =>
+      typeof m[v] === "string" ? m[v] : m[v]?.texto ?? v;
+
+    if (clave === "estado") return texto(seccion === "turnos" ? ESTADOS_TURNO : ESTADOS_PACIENTE);
+    if (clave === "tipo" && seccion === "turnos") return texto(TIPOS_TURNO);
+    if (clave === "tipo" && seccion === "evaluaciones") return texto(TIPOS_EVALUACION);
+    if (clave === "tipo" && seccion === "movimientos") return v === "ingreso" ? "Ingreso" : v === "egreso" ? "Gasto" : v;
+    if (clave === "toma") return texto(TOMAS);
+    if (clave === "momento") return texto(MOMENTOS);
+    if (clave === "categoria") return texto(CATEGORIAS);
+    if (clave === "medio_pago") return texto(MEDIOS_PAGO);
+    if (clave === "como_llego") return texto(COMO_LLEGO);
+    if (clave === "rol") return (NOMBRE_ROL as Record<string, string>)[v] ?? v;
+    if (clave === "trazos") return "(dibujo)";
+
+    // Fechas guardadas por PocketBase.
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(v)) {
+      const h = hora(v);
+      return seccion === "turnos" && (clave === "inicio" || clave === "fin") && h
+        ? `${fecha(v)} ${h}`
+        : fecha(v);
+    }
+
+    // Respuestas de la historia: listas o "sí, con detalle".
+    if (v.startsWith("[") || v.startsWith("{")) {
+      try {
+        const j = JSON.parse(v);
+        if (Array.isArray(j)) return j.join(", ") || "—";
+        if (j && typeof j === "object" && "valor" in j) {
+          const sino = j.valor === "si" ? "Sí" : j.valor === "no" ? "No" : "";
+          return [sino, j.detalle].filter(Boolean).join(" — ") || "—";
+        }
+      } catch {
+        /* se muestra tal cual */
+      }
+    }
+    if (v === "si") return "Sí";
+    if (v === "no") return "No";
+    return v;
+  }
+
+  /* ───────── Pantalla ───────── */
+
+  function arrancar() {
+    const POR_PAGINA = 50;
+    let pagina = 1;
+    let lineas: any[] = [];
+    const pacienteFijo = new URLSearchParams(location.search).get("paciente") ?? "";
+
+    const fQuien = document.getElementById("fQuien") as HTMLSelectElement;
+    const fSeccion = document.getElementById("fSeccion") as HTMLSelectElement;
+    const fDesde = document.getElementById("fDesde") as HTMLInputElement;
+    const fHasta = document.getElementById("fHasta") as HTMLInputElement;
+    const caja = document.getElementById("lista")!;
+    const zonaMas = document.getElementById("zonaMas")!;
+
+    pb.collection("equipo")
+      .getFullList({ sort: "nombre", fields: "id,nombre" })
+      .then((lista) => {
+        fQuien.innerHTML += lista
+          .map((u: any) => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`)
+          .join("");
+      })
+      .catch(() => {});
+
+    if (pacienteFijo) {
+      const zona = document.getElementById("filtroPaciente")!;
+      zona.classList.remove("hidden");
+      zona.innerHTML = `<span class="pill info">Solo un paciente</span>
+        <a class="hint" href="/historial/" style="margin-left:var(--esp-2)">Ver todo el historial →</a>`;
+      pb.collection("pacientes")
+        .getOne(pacienteFijo, { fields: "apellido,nombre" })
+        .then((p: any) => {
+          zona.querySelector(".pill")!.textContent = `Solo: ${p.apellido}, ${p.nombre}`;
+        })
+        .catch(() => {});
+    }
+
+    function filtro(): string {
+      const partes: string[] = [];
+      if (fQuien.value) partes.push(pb.filter("quien = {:q}", { q: fQuien.value }));
+      if (fSeccion.value === "ingreso") partes.push(`accion = "ingreso"`);
+      else if (fSeccion.value) {
+        partes.push(pb.filter("seccion = {:s} && accion != 'ingreso'", { s: fSeccion.value }));
+      }
+      const rango = rangoDeMomentos(fDesde.value, fHasta.value);
+      if (rango) partes.push(rango);
+      if (pacienteFijo) partes.push(pb.filter("paciente = {:p}", { p: pacienteFijo }));
+      return partes.join(" && ");
+    }
+
+    async function cargar(desdeCero: boolean) {
+      if (desdeCero) {
+        pagina = 1;
+        lineas = [];
+        caja.innerHTML = `<div class="vacio">Cargando…</div>`;
+      }
+      try {
+        const r = await pb.collection("historial").getList(pagina, POR_PAGINA, {
+          sort: "-created",
+          filter: filtro(),
+        });
+        lineas = lineas.concat(r.items);
+        zonaMas.classList.toggle("hidden", r.page >= r.totalPages);
+        dibujar();
+      } catch {
+        caja.innerHTML = `<div class="vacio">No se pudo cargar el historial.</div>`;
+      }
+    }
+
+    function dibujar() {
+      if (!lineas.length) {
+        caja.innerHTML = `<div class="vacio"><b>No hay nada anotado</b>Probá con otras fechas o sacá los filtros.</div>`;
+        return;
+      }
+      // Agrupado por día (de Catamarca).
+      const grupos = new Map<string, any[]>();
+      for (const l of lineas) {
+        const k = momentoLocal(l.created).clave;
+        if (!grupos.has(k)) grupos.set(k, []);
+        grupos.get(k)!.push(l);
+      }
+      caja.innerHTML = [...grupos.entries()]
+        .map(
+          ([dia, lista]) => `
+        <div class="section-title">${esc(fechaLarga(dia))}
+          <span class="hint">${lista.length} ${lista.length === 1 ? "movimiento" : "movimientos"}</span>
+        </div>
+        <div class="rows">
+          ${lista
+            .map((l) => {
+              const m = momentoLocal(l.created);
+              const tieneDetalle = l.cambios && Object.keys(l.cambios).length;
+              const paciente = l.paciente_nombre
+                ? l.paciente && l.accion !== "borrar"
+                  ? `<a class="hint" href="${esc(enlace("/pacientes/ficha", { id: l.paciente }))}" data-no-abrir>${esc(l.paciente_nombre)}</a>`
+                  : `<span style="color:var(--muted)">${esc(l.paciente_nombre)}</span>`
+                : "";
+              return `
+              <div class="row hist-row${tieneDetalle ? " con-detalle" : ""}" data-linea="${esc(l.id)}">
+                <span class="time tnum">${esc(m.hora)}</span>
+                <div class="txt">
+                  <b>${esc(l.quien_nombre || "—")}</b>
+                  <span>${esc(l.resumen || "")}${paciente ? ` · ${paciente}` : ""}</span>
+                </div>
+                <span class="tag pill ${TONO_ACCION[l.accion] ?? "neutral"}">${esc(
+                  l.accion === "ingreso" ? TEXTO_ACCION.ingreso : ETIQUETA_SECCION[l.seccion] ?? TEXTO_ACCION[l.accion] ?? ""
+                )}</span>
+              </div>
+              <div class="hist-detalle hidden" data-detalle="${esc(l.id)}"></div>`;
+            })
+            .join("")}
+        </div>`
+        )
+        .join("");
+
+      caja.querySelectorAll<HTMLElement>("[data-no-abrir]").forEach((a) =>
+        a.addEventListener("click", (e) => e.stopPropagation())
+      );
+      caja.querySelectorAll<HTMLElement>(".hist-row.con-detalle").forEach((fila) => {
+        fila.addEventListener("click", () => alternarDetalle(fila.dataset.linea!));
+      });
+    }
+
+    function alternarDetalle(id: string) {
+      const zona = caja.querySelector<HTMLElement>(`[data-detalle="${CSS.escape(id)}"]`);
+      const l = lineas.find((x) => x.id === id);
+      if (!zona || !l) return;
+      if (!zona.classList.contains("hidden")) {
+        zona.classList.add("hidden");
+        return;
+      }
+      const filas = Object.entries(l.cambios as Record<string, { antes: string; despues: string }>)
+        .map(
+          ([clave, c]) => `
+          <tr style="cursor:default">
+            <td><b style="font-weight:600">${esc(nombreCampo(clave))}</b></td>
+            <td style="color:var(--muted)">${esc(valorLegible(l.seccion, clave, c.antes))}</td>
+            <td>${esc(valorLegible(l.seccion, clave, c.despues))}</td>
+          </tr>`
+        )
+        .join("");
+      zona.innerHTML = `
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>Dato</th><th>Antes</th><th>Después</th></tr></thead>
+            <tbody>${filas}</tbody>
+          </table>
+        </div>`;
+      zona.classList.remove("hidden");
+    }
+
+    [fQuien, fSeccion, fDesde, fHasta].forEach((c) =>
+      c.addEventListener("change", () => cargar(true))
+    );
+    document.getElementById("verMas")?.addEventListener("click", () => {
+      pagina++;
+      cargar(false);
+    });
+
+    cargar(true);
+  }
+</script>

@@ -4,7 +4,8 @@ import AppLayout from "../layouts/AppLayout.astro";
 
 <AppLayout titulo="Panel" subtitulo="Resumen del consultorio">
   <div class="stats" id="indicadores">
-    <div class="stat">
+    <a class="stat" href="/pacientes/">
+      <span role="button" tabindex="0" class="info-i" data-info="Todas las personas cargadas como pacientes en el sistema. Tocá la tarjeta para ver el listado completo.">i</span>
       <div class="ic teal">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
           ><circle cx="9" cy="8" r="3" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5a3 3 0 0 1 0 6" /></svg
@@ -12,8 +13,9 @@ import AppLayout from "../layouts/AppLayout.astro";
       </div>
       <div class="v tnum" id="kpiPacientes">—</div>
       <div class="k">Pacientes registrados</div>
-    </div>
+    </a>
     <a class="stat" href="/agenda/">
+      <span role="button" tabindex="0" class="info-i" data-info="Turnos de hoy, sin contar los cancelados. Tocá la tarjeta para ir a la agenda.">i</span>
       <div class="ic blue">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
           ><rect x="3" y="4.5" width="18" height="16" rx="2.5" /><path
@@ -24,7 +26,8 @@ import AppLayout from "../layouts/AppLayout.astro";
       <div class="v tnum" id="kpiTurnos">—</div>
       <div class="k">Turnos de hoy</div>
     </a>
-    <div class="stat" data-solo="clinico">
+    <a class="stat" href="/pacientes/?estado=en_tratamiento" data-solo="historia">
+      <span role="button" tabindex="0" class="info-i" data-info="Pacientes que tienen el estado «En tratamiento» en su ficha. Tocá la tarjeta para ver cuáles son.">i</span>
       <div class="ic green">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
           ><path d="M4 18l6-6 4 4 6-8" /><path d="M20 8h-4M20 8v4" /></svg
@@ -32,8 +35,9 @@ import AppLayout from "../layouts/AppLayout.astro";
       </div>
       <div class="v tnum" id="kpiTratamiento">—</div>
       <div class="k">En tratamiento</div>
-    </div>
-    <div class="stat" data-solo="clinico">
+    </a>
+    <a class="stat" href="#proximosControles" data-ir-a="proximosControles" data-solo="historia">
+      <span role="button" tabindex="0" class="info-i" data-info="Controles con fecha de hoy en adelante. Salen de la fecha de «próximo control» que se anota en cada evaluación médica. Tocá la tarjeta para ver la lista.">i</span>
       <div class="ic amber">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
           ><path d="M12 8v4l3 2" /><circle cx="12" cy="12" r="9" /></svg
@@ -41,9 +45,10 @@ import AppLayout from "../layouts/AppLayout.astro";
       </div>
       <div class="v tnum" id="kpiControles">—</div>
       <div class="k">Controles pendientes</div>
-    </div>
+    </a>
 
-    <a class="stat" href="/finanzas/" data-solo="clinico">
+    <a class="stat" href="/finanzas/" data-solo="finanzas">
+      <span role="button" tabindex="0" class="info-i" data-info="Suma de los ingresos cargados en Finanzas en el mes en curso. Tocá la tarjeta para ir a Finanzas.">i</span>
       <div class="ic green">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
           ><path d="M12 2v20M17 6.5c0-2-2.2-3-5-3s-5 1-5 3.2c0 4.8 10 2.8 10 7.4 0 2.3-2.2 3.4-5 3.4s-5-1.2-5-3.2" /></svg
@@ -58,6 +63,7 @@ import AppLayout from "../layouts/AppLayout.astro";
     <section class="card pad">
       <div class="section-title">
         Agenda de hoy
+        <span role="button" tabindex="0" class="info-i" data-info="Los turnos de hoy ordenados por hora, con su estado. Tocá un paciente para abrir su ficha.">i</span>
         <a class="hint" href="/agenda/">Ver la agenda →</a>
       </div>
       <div id="agendaHoy">
@@ -65,8 +71,11 @@ import AppLayout from "../layouts/AppLayout.astro";
       </div>
     </section>
 
-    <section class="card pad" data-solo="clinico">
-      <div class="section-title">Próximos controles</div>
+    <section class="card pad" id="proximosControles" data-solo="historia">
+      <div class="section-title">
+        Próximos controles
+        <span role="button" tabindex="0" class="info-i" data-info="Los seis controles más cercanos, según la fecha de «próximo control» de cada evaluación médica. Tocá uno para abrir la ficha del paciente.">i</span>
+      </div>
       <div class="rows" id="listaControles">
         <div class="vacio">Cargando…</div>
       </div>
@@ -76,6 +85,7 @@ import AppLayout from "../layouts/AppLayout.astro";
   <section class="card pad">
     <div class="section-title">
       Últimos pacientes
+      <span role="button" tabindex="0" class="info-i" data-info="Los seis pacientes cargados más recientemente. Tocá uno para abrir su ficha.">i</span>
       <a class="hint" href="/pacientes/">Ver todos →</a>
     </div>
     <div class="tbl-wrap">
@@ -97,16 +107,32 @@ import AppLayout from "../layouts/AppLayout.astro";
 
 <script>
   import { pb } from "../lib/pocketbase";
-  import { puedeVerClinico } from "../lib/auth";
+  import { puedeVerHistoria, puedeVerFinanzas, aplicarPermisos } from "../lib/auth";
+  import { activarInfos } from "../lib/info";
   import {
     esc, fecha, hora, iniciales, colorDe, enlace, legible, rangoDelDia, hoyInput,
     montoARS, nombreMes, ESTADOS_PACIENTE, TIPOS_TURNO, ESTADOS_TURNO,
   } from "../lib/ui";
 
-  const clinico = puedeVerClinico();
-  if (!clinico) {
-    document.querySelectorAll('[data-solo="clinico"]').forEach((el) => el.remove());
-  }
+  const historia = puedeVerHistoria();
+  const finanzas = puedeVerFinanzas();
+  aplicarPermisos(document.querySelector("main") ?? document);
+
+  activarInfos();
+
+  // Tarjetas que llevan a una sección de esta misma pantalla: baja hasta ahí
+  // y la marca un instante, para que se vea a dónde llegó.
+  document.querySelectorAll<HTMLAnchorElement>("[data-ir-a]").forEach((tarjeta) => {
+    tarjeta.addEventListener("click", (e) => {
+      const destino = document.getElementById(tarjeta.dataset.irA!);
+      if (!destino) return;
+      e.preventDefault();
+      destino.scrollIntoView({ behavior: "smooth", block: "start" });
+      destino.classList.remove("resaltar");
+      void destino.offsetWidth;
+      destino.classList.add("resaltar");
+    });
+  });
 
   function chipEstado(estado?: string): string {
     const e = ESTADOS_PACIENTE[estado ?? ""] ?? { texto: "—", tono: "neutral" };
@@ -138,7 +164,7 @@ import AppLayout from "../layouts/AppLayout.astro";
             .join("")
         : `<tr><td colspan="3" class="vacio"><b>Todavía no hay pacientes</b>Cargá el primero desde el módulo Pacientes.</td></tr>`;
 
-      if (clinico) {
+      if (historia) {
         const enTratamiento = await pb
           .collection("pacientes")
           .getList(1, 1, { filter: 'estado = "en_tratamiento"', fields: "id" });
@@ -181,10 +207,8 @@ import AppLayout from "../layouts/AppLayout.astro";
         `<div class="vacio">No se pudo cargar la agenda.</div>`;
     }
 
-    if (!clinico) return;
-
     // ---- Ingresos del mes ----
-    try {
+    if (finanzas) try {
       const mes = hoyInput().slice(0, 7);
       const ultimo = new Date(
         Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)
@@ -200,6 +224,8 @@ import AppLayout from "../layouts/AppLayout.astro";
     } catch {
       document.getElementById("kpiIngresos")!.textContent = "$0";
     }
+
+    if (!historia) return;
 
     // ---- Próximos controles ----
     try {

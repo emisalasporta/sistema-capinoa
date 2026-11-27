@@ -35,6 +35,11 @@ export type Usuario = {
   activo: boolean;
   /** Contraseña provisoria: tiene que cambiarla antes de usar el sistema. */
   debe_cambiar_clave?: boolean;
+  /** Permisos que le da el administrador (el admin ve todo igual). */
+  ver_historia?: boolean;
+  ver_fotos?: boolean;
+  ver_finanzas?: boolean;
+  cobrar?: boolean;
   created: string;
   updated: string;
 };

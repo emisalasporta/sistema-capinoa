@@ -1607,3 +1607,75 @@ dialog.modal .modal-foot .btn-danger {
     padding: 18px;
   }
 }
+
+/* ---- Circulitos de información ("i") ------------------------------------
+   Ver src/lib/info.ts. En las tarjetas del panel van en la esquina; en un
+   título de sección van al lado del texto. */
+.info-i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--muted);
+  font: italic 600 11px/1 Georgia, "Times New Roman", serif;
+  display: inline-grid;
+  place-items: center;
+  cursor: help;
+  transition: color 0.12s, border-color 0.12s;
+}
+.info-i:hover,
+.info-i:focus-visible,
+.info-i.abierto {
+  color: var(--accent-ink);
+  border-color: currentColor;
+  outline: none;
+}
+.stat > .info-i {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.stat .k {
+  padding-right: 22px;
+}
+.info-globo {
+  position: absolute;
+  z-index: 1000;
+  max-width: 260px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: var(--txt-sm);
+  line-height: 1.45;
+  pointer-events: none;
+}
+/* Al llegar a una sección desde una tarjeta del panel, se marca un instante. */
+.resaltar {
+  animation: resaltar 1.4s ease-out;
+}
+@keyframes resaltar {
+  0%,
+  35% {
+    box-shadow: 0 0 0 3px var(--accent-ink);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+
+/* ---- Historial de cambios ---- */
+.hist-row.con-detalle {
+  cursor: pointer;
+}
+.hist-row.con-detalle:hover {
+  background: var(--card-2);
+}
+.hist-detalle {
+  padding: 0 0 var(--esp-3);
+}

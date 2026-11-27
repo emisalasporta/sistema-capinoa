@@ -26,11 +26,25 @@ import AppLayout from "../../layouts/AppLayout.astro";
           >
           Dar turno
         </a>
+        <button class="btn btn-ghost btn-sm" id="botonCobro" data-solo="cobrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+            ><path d="M12 2v20M17 6.5c0-2-2.2-3-5-3s-5 1-5 3.2c0 4.8 10 2.8 10 7.4 0 2.3-2.2 3.4-5 3.4s-5-1.2-5-3.2" /></svg
+          >
+          Registrar cobro
+        </button>
         <a class="btn btn-ghost btn-sm" id="botonEditar" href="#">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
             ><path d="M4 20h4l10-10-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg
           >
           Editar datos
+        </a>
+        <a class="btn btn-ghost btn-sm" id="botonHistorial" href="#" data-solo="admin">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+            ><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" /><path d="M3.5 4.5V9H8" /><path
+              d="M12 7.5V12l3 2"
+            /></svg
+          >
+          Historial
         </a>
         <button class="btn btn-ghost btn-sm hidden" id="botonEliminar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
@@ -43,11 +57,11 @@ import AppLayout from "../../layouts/AppLayout.astro";
 
     <div class="tabs" id="pestanas">
       <button class="active" data-tab="resumen">Resumen</button>
-      <button data-tab="historia" data-solo="clinico">Historia clínica</button>
-      <button data-tab="evaluaciones" data-solo="clinico">Evaluaciones</button>
-      <button data-tab="fotos" data-solo="clinico">Fotos</button>
-      <button data-tab="marcado" data-solo="clinico">Marcado sobre foto</button>
-      <button data-tab="cuenta" data-solo="clinico">Cuenta</button>
+      <button data-tab="historia" data-solo="historia">Historia clínica</button>
+      <button data-tab="evaluaciones" data-solo="historia">Evaluaciones</button>
+      <button data-tab="fotos" data-solo="fotos">Fotos</button>
+      <button data-tab="marcado" data-solo="fotos">Marcado sobre foto</button>
+      <button data-tab="cuenta" data-solo="finanzas">Cuenta</button>
     </div>
 
     <!-- ══════════ RESUMEN ══════════ -->
@@ -55,7 +69,7 @@ import AppLayout from "../../layouts/AppLayout.astro";
       <div id="cajaAlertas"></div>
       <div class="section-title">Datos personales</div>
       <div class="dl" id="dlPersonales"></div>
-      <div data-solo="clinico">
+      <div data-solo="historia">
         <div class="section-title">Última evaluación</div>
         <div id="cajaUltimaEval"></div>
       </div>
@@ -112,6 +126,12 @@ import AppLayout from "../../layouts/AppLayout.astro";
           <label for="tomaSubida">Toma</label>
           <select id="tomaSubida"></select>
         </div>
+        <div class="field" id="tomaOtraCampo" style="min-width:200px; display:none">
+          <label for="tomaOtraSubida">¿Qué toma es?</label>
+          <input type="text" id="tomaOtraSubida" maxlength="80" list="tomasPropias"
+            placeholder="Ej.: lateral con peine" />
+        </div>
+        <datalist id="tomasPropias"></datalist>
         <div class="field" style="min-width:150px">
           <label for="fechaSubida">Fecha</label>
           <input type="date" id="fechaSubida" />
@@ -188,7 +208,10 @@ import AppLayout from "../../layouts/AppLayout.astro";
 
 <script>
   import { pb } from "../../lib/pocketbase";
-  import { puedeVerClinico, puedeEliminarPacientes, usuarioActual } from "../../lib/auth";
+  import {
+    puedeVerHistoria, puedeVerFotos, puedeVerFinanzas, puedeCobrar, aplicarPermisos,
+    puedeEliminarPacientes, usuarioActual,
+  } from "../../lib/auth";
   import { imagen, liberar, achicarFoto } from "../../lib/archivos";
   import { Marcador, COLORES_MARCADO } from "../../lib/marcador";
   import {
@@ -207,12 +230,15 @@ import AppLayout from "../../layouts/AppLayout.astro";
   } from "../../lib/formulario";
   import {
     esc, fecha, fechaInput, hoyInput, edad, iniciales, colorDe, legible, enlace,
-    aviso, mensajeDeError, montoARS, ESTADOS_PACIENTE, TOMAS, MOMENTOS,
-    ORDEN_MOMENTOS, TIPOS_EVALUACION, COMO_LLEGO, CATEGORIAS, MEDIOS_PAGO, ICONO,
+    aviso, mensajeDeError, montoARS, ESTADOS_PACIENTE, TOMAS, MOMENTOS, nombreToma,
+    ORDEN_MOMENTOS, TIPOS_EVALUACION, COMO_LLEGO, CATEGORIAS, CATEGORIAS_INGRESO,
+    MEDIOS_PAGO, ICONO,
   } from "../../lib/ui";
 
   const idPaciente = new URLSearchParams(location.search).get("id");
-  const clinico = puedeVerClinico();
+  const verHistoria = puedeVerHistoria();
+  const verFotos = puedeVerFotos();
+  const verFinanzas = puedeVerFinanzas();
 
   let paciente: any = null;
   let historia: any = null;
@@ -246,10 +272,8 @@ import AppLayout from "../../layouts/AppLayout.astro";
     b.addEventListener("click", () => mostrarPestaña(b.dataset.tab!));
   });
 
-  if (!clinico) {
-    // Recepción: se quitan las pestañas clínicas y los bloques marcados.
-    document.querySelectorAll('[data-solo="clinico"]').forEach((el) => el.remove());
-  }
+  // Se quitan las pestañas y bloques que esta persona no tiene permitidos.
+  aplicarPermisos(document.querySelector("main") ?? document);
 
   /* ══════════════════ Cabecera y resumen ══════════════════ */
 
@@ -270,8 +294,8 @@ import AppLayout from "../../layouts/AppLayout.astro";
       enlace("/pacientes/nuevo", { id: paciente.id });
     (document.getElementById("botonTurno") as HTMLAnchorElement).href =
       enlace("/agenda", { paciente: paciente.id });
-    const enlacePago = document.getElementById("registrarPago") as HTMLAnchorElement | null;
-    if (enlacePago) enlacePago.href = enlace("/finanzas", { paciente: paciente.id });
+    const historialDelPaciente = document.getElementById("botonHistorial") as HTMLAnchorElement | null;
+    if (historialDelPaciente) historialDelPaciente.href = enlace("/historial", { paciente: paciente.id });
 
     const estado = ESTADOS_PACIENTE[paciente.estado ?? ""] ?? { texto: "Sin estado", tono: "neutral" };
     document.getElementById("pfMeta")!.innerHTML = [
@@ -311,7 +335,7 @@ import AppLayout from "../../layouts/AppLayout.astro";
       .map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`)
       .join("") || `<div><dt>Sin datos adicionales</dt><dd>Tocá “Editar datos” para completarlos.</dd></div>`;
 
-    if (clinico) {
+    if (verHistoria) {
       await cargarHistoria();
       await cargarUltimaEvaluacion();
     }
@@ -814,6 +838,32 @@ import AppLayout from "../../layouts/AppLayout.astro";
       .map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`)
       .join("");
     (document.getElementById("fechaSubida") as HTMLInputElement).value = hoyInput();
+
+    // Si elige "Otra", aparece el casillero para escribir cuál es.
+    const campoOtra = document.getElementById("tomaOtraCampo") as HTMLElement;
+    const mostrarOtra = () => {
+      const esOtra = selToma.value === "otra";
+      campoOtra.style.display = esOtra ? "" : "none";
+      if (esOtra) (document.getElementById("tomaOtraSubida") as HTMLInputElement).focus();
+    };
+    selToma.addEventListener("change", mostrarOtra);
+    mostrarOtra();
+  }
+
+  /** Las tomas "Otra" que ya se escribieron para este paciente, para no tipearlas de nuevo. */
+  function tomasPropiasUsadas(): string[] {
+    const vistas = new Map<string, string>();
+    for (const f of fotos) {
+      const t = (f.toma_otra ?? "").trim();
+      if (f.toma === "otra" && t && !vistas.has(t.toLowerCase())) vistas.set(t.toLowerCase(), t);
+    }
+    return [...vistas.values()].sort((a, b) => a.localeCompare(b, "es"));
+  }
+
+  function llenarTomasPropias() {
+    const lista = document.getElementById("tomasPropias");
+    if (!lista) return;
+    lista.innerHTML = tomasPropiasUsadas().map((t) => `<option value="${esc(t)}"></option>`).join("");
   }
 
   async function traerFotos() {
@@ -825,6 +875,7 @@ import AppLayout from "../../layouts/AppLayout.astro";
     } catch {
       fotos = [];
     }
+    llenarTomasPropias();
     return fotos;
   }
 
@@ -864,10 +915,10 @@ import AppLayout from "../../layouts/AppLayout.astro";
               (f) => `
             <div class="evo" data-foto="${esc(f.id)}">
               <div class="ph">
-                <span class="badge">${esc(TOMAS[f.toma] ?? "Foto")}</span>
-                <img data-mini="${esc(f.id)}" alt="Foto ${esc(TOMAS[f.toma] ?? "")}">
+                <span class="badge">${esc(nombreToma(f))}</span>
+                <img data-mini="${esc(f.id)}" alt="Foto ${esc(nombreToma(f, ""))}">
               </div>
-              <div class="cap"><b>${esc(TOMAS[f.toma] ?? "—")}</b><span>${fecha(f.fecha) || fecha(f.created)}</span></div>
+              <div class="cap"><b>${esc(nombreToma(f, "—"))}</b><span>${fecha(f.fecha) || fecha(f.created)}</span></div>
             </div>`
             )
             .join("")}
@@ -896,6 +947,10 @@ import AppLayout from "../../layouts/AppLayout.astro";
 
     const momento = (document.getElementById("momentoSubida") as HTMLSelectElement).value;
     const toma = (document.getElementById("tomaSubida") as HTMLSelectElement).value;
+    const tomaOtra =
+      toma === "otra"
+        ? (document.getElementById("tomaOtraSubida") as HTMLInputElement).value.trim()
+        : "";
     const fechaFoto = (document.getElementById("fechaSubida") as HTMLInputElement).value;
     const progreso = document.getElementById("progresoSubida")!;
 
@@ -918,6 +973,7 @@ import AppLayout from "../../layouts/AppLayout.astro";
         cuerpo.append("paciente", idPaciente!);
         cuerpo.append("archivo", paraSubir);
         cuerpo.append("toma", toma);
+        if (tomaOtra) cuerpo.append("toma_otra", tomaOtra);
         cuerpo.append("momento", momento);
         if (fechaFoto) cuerpo.append("fecha", fechaFoto);
         // Solo se manda si hay usuario: PocketBase rechaza un texto vacío en un
@@ -986,7 +1042,7 @@ import AppLayout from "../../layouts/AppLayout.astro";
     dlg.className = "modal";
     dlg.innerHTML = `
       <div class="modal-head">
-        <h3>${esc(TOMAS[f.toma] ?? "Foto")} · ${esc(MOMENTOS[f.momento] ?? "")}</h3>
+        <h3>${esc(nombreToma(f))} · ${esc(MOMENTOS[f.momento] ?? "")}</h3>
         <button class="modal-cerrar" aria-label="Cerrar">&times;</button>
       </div>
       <div class="modal-body">
@@ -995,6 +1051,10 @@ import AppLayout from "../../layouts/AppLayout.astro";
           <div class="field">
             <label>Toma</label>
             <select id="editToma">${Object.entries(TOMAS).map(([k, v]) => `<option value="${esc(k)}"${f.toma === k ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>
+          </div>
+          <div class="field" id="editTomaOtraCampo"${f.toma === "otra" ? "" : ' style="display:none"'}>
+            <label>¿Qué toma es?</label>
+            <input type="text" id="editTomaOtra" maxlength="80" list="tomasPropias" value="${esc(f.toma_otra ?? "")}" placeholder="Ej.: lateral con peine">
           </div>
           <div class="field">
             <label>Momento</label>
@@ -1034,10 +1094,22 @@ import AppLayout from "../../layouts/AppLayout.astro";
     dlg.querySelector(".modal-cerrar")?.addEventListener("click", cerrar);
     dlg.addEventListener("close", () => liberar(urlGrande));
 
+    const selEditToma = dlg.querySelector("#editToma") as HTMLSelectElement;
+    selEditToma.addEventListener("change", () => {
+      const esOtra = selEditToma.value === "otra";
+      (dlg.querySelector("#editTomaOtraCampo") as HTMLElement).style.display = esOtra ? "" : "none";
+      if (esOtra) (dlg.querySelector("#editTomaOtra") as HTMLInputElement).focus();
+    });
+
     dlg.querySelector("#guardarFoto")?.addEventListener("click", async () => {
       try {
+        const tomaElegida = selEditToma.value;
         await pb.collection("fotos").update(f.id, {
-          toma: (dlg.querySelector("#editToma") as HTMLSelectElement).value,
+          toma: tomaElegida,
+          toma_otra:
+            tomaElegida === "otra"
+              ? (dlg.querySelector("#editTomaOtra") as HTMLInputElement).value.trim()
+              : "",
           momento: (dlg.querySelector("#editMomento") as HTMLSelectElement).value,
           fecha: (dlg.querySelector("#editFecha") as HTMLInputElement).value,
           notas: (dlg.querySelector("#editNotas") as HTMLInputElement).value,
@@ -1098,7 +1170,7 @@ import AppLayout from "../../layouts/AppLayout.astro";
             (f) => `
           <div class="evo" data-elegir="${esc(f.id)}">
             <div class="ph">
-              <span class="badge">${esc(TOMAS[f.toma] ?? "Foto")}</span>
+              <span class="badge">${esc(nombreToma(f))}</span>
               <img data-tira="${esc(f.id)}" alt="">
             </div>
             <div class="cap"><b>${esc(MOMENTOS[f.momento] ?? "—")}</b><span>${fecha(f.fecha) || fecha(f.created)}</span></div>
@@ -1247,7 +1319,7 @@ import AppLayout from "../../layouts/AppLayout.astro";
       const cuerpo = new FormData();
       cuerpo.append("foto", f.id);
       cuerpo.append("paciente", idPaciente!);
-      cuerpo.append("titulo", `${TOMAS[f.toma] ?? "Foto"} · ${fecha(new Date().toISOString())}`);
+      cuerpo.append("titulo", `${nombreToma(f)} · ${fecha(new Date().toISOString())}`);
       cuerpo.append("trazos", JSON.stringify(marcador.trazos));
       cuerpo.append("fecha", hoyInput());
       const quien = usuarioActual()?.id;
@@ -1328,9 +1400,117 @@ import AppLayout from "../../layouts/AppLayout.astro";
     });
   }
 
+  /* ══════════════════ Registrar un cobro ══════════════════ */
+
+  /**
+   * Cobro desde la ficha. Lo puede usar quien ve Finanzas y también quien
+   * solo tiene permiso de "registrar cobros": ese anota el cobro pero no ve
+   * lo que el paciente ya pagó ni nada de Finanzas. El servidor solo le deja
+   * crear un INGRESO de un paciente firmado por él mismo.
+   */
+  function abrirCobro() {
+    if (!paciente) return;
+    const dlg = document.createElement("dialog");
+    dlg.className = "modal";
+    dlg.style.maxWidth = "560px";
+    dlg.innerHTML = `
+      <div class="modal-head">
+        <h3>Registrar un cobro</h3>
+        <button class="modal-cerrar" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="section-desc" style="margin-top:0">
+          Paciente: <b style="color:var(--ink)">${esc(paciente.apellido)}, ${esc(paciente.nombre)}</b>
+        </p>
+        <div class="form-grid">
+          <div class="field completo">
+            <label for="cConcepto">Concepto <span class="req">*</span></label>
+            <input type="text" id="cConcepto" placeholder="Ej: seña implante FUE">
+          </div>
+          <div class="field">
+            <label for="cMonto">Monto <span class="req">*</span></label>
+            <input type="number" id="cMonto" min="0" step="1000" placeholder="0">
+          </div>
+          <div class="field">
+            <label for="cFecha">Fecha <span class="req">*</span></label>
+            <input type="date" id="cFecha" value="${esc(hoyInput())}">
+          </div>
+          <div class="field">
+            <label for="cCategoria">Categoría</label>
+            <select id="cCategoria">
+              <option value="">—</option>
+              ${Object.entries(CATEGORIAS_INGRESO).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field">
+            <label for="cMedio">Medio de pago</label>
+            <select id="cMedio">
+              <option value="">—</option>
+              ${Object.entries(MEDIOS_PAGO).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field completo">
+            <label for="cNotas">Notas</label>
+            <textarea id="cNotas" placeholder="Ej: paga el resto en la próxima consulta"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost btn-sm" id="cCancelar">Cancelar</button>
+        <button class="btn btn-primary btn-sm" id="cGuardar">${ICONO.guardar} Guardar cobro</button>
+      </div>`;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+
+    const cerrar = () => dlg.close();
+    dlg.addEventListener("close", () => dlg.remove());
+    dlg.querySelector(".modal-cerrar")?.addEventListener("click", cerrar);
+    dlg.querySelector("#cCancelar")?.addEventListener("click", cerrar);
+    (dlg.querySelector("#cConcepto") as HTMLInputElement).focus();
+
+    dlg.querySelector("#cGuardar")?.addEventListener("click", async () => {
+      const boton = dlg.querySelector("#cGuardar") as HTMLButtonElement;
+      const v = (id: string) => (dlg.querySelector("#" + id) as HTMLInputElement).value;
+      const concepto = v("cConcepto").trim();
+      const monto = Number(v("cMonto"));
+      if (!concepto) { aviso("Falta el concepto.", "error"); return; }
+      if (!monto || monto <= 0) { aviso("El monto tiene que ser mayor a cero.", "error"); return; }
+      if (!v("cFecha")) { aviso("Falta la fecha.", "error"); return; }
+
+      boton.disabled = true;
+      try {
+        await pb.collection("movimientos").create({
+          tipo: "ingreso",
+          fecha: v("cFecha"),
+          concepto,
+          monto,
+          categoria: v("cCategoria"),
+          medio_pago: v("cMedio"),
+          notas: v("cNotas"),
+          paciente: paciente.id,
+          creado_por: usuarioActual()?.id ?? null,
+        });
+        aviso(`Cobro de ${montoARS(monto)} registrado.`);
+        cerrar();
+        if (verFinanzas) cargarCuenta();
+      } catch (e) {
+        aviso(mensajeDeError(e), "error");
+        boton.disabled = false;
+      }
+    });
+  }
+
+  if (puedeCobrar()) {
+    document.getElementById("botonCobro")?.addEventListener("click", abrirCobro);
+    document.getElementById("registrarPago")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      abrirCobro();
+    });
+  }
+
   /* ══════════════════ Arranque ══════════════════ */
 
-  if (clinico) {
+  if (verFotos) {
     llenarSelectoresDeFoto();
     conectarSubidaDeFotos();
   }

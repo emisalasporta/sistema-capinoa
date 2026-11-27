@@ -12,7 +12,11 @@
  *   2. Acá en el navegador. Solo para que la pantalla no muestre botones ni
  *      pestañas que después van a fallar.
  *
- * La regla de negocio de Ricardo: RECEPCIÓN NO VE HISTORIAS CLÍNICAS NI FOTOS.
+ * Desde el 27/11/2026 lo que ve cada persona no sale del rol sino de cuatro
+ * casillas que tilda el administrador en Configuración → Usuarios:
+ *   ver_historia (historia clínica y evaluaciones), ver_fotos (fotos y
+ *   marcados), ver_finanzas (Finanzas y la cuenta del paciente) y cobrar
+ *   (registrar un cobro sin ver Finanzas). El administrador ve todo siempre.
  */
 
 import { pb, type Rol, type Usuario } from "./pocketbase";
@@ -30,16 +34,62 @@ export function rolActual(): Rol | null {
   return usuarioActual()?.rol ?? null;
 }
 
-/** ¿Puede ver historias clínicas, evaluaciones y fotos de pacientes? */
-export function puedeVerClinico(): boolean {
-  const rol = rolActual();
-  return rol === "admin" || rol === "medico";
+export type Permiso = "ver_historia" | "ver_fotos" | "ver_finanzas" | "cobrar";
+
+/** Los permisos que el administrador tilda por persona, con su explicación. */
+export const PERMISOS: { clave: Permiso; texto: string; ayuda: string }[] = [
+  {
+    clave: "ver_historia",
+    texto: "Historia clínica y evaluaciones",
+    ayuda: "Ve y carga la historia clínica, las evaluaciones médicas y los controles.",
+  },
+  {
+    clave: "ver_fotos",
+    texto: "Fotos y marcados",
+    ayuda: "Ve y sube las fotos de los pacientes y los marcados sobre las fotos.",
+  },
+  {
+    clave: "ver_finanzas",
+    texto: "Finanzas",
+    ayuda: "Ve Finanzas completo (ingresos y gastos) y la cuenta de cada paciente.",
+  },
+  {
+    clave: "cobrar",
+    texto: "Registrar cobros",
+    ayuda: "Puede anotar un cobro a un paciente, pero sin ver Finanzas ni lo que ya pagó.",
+  },
+];
+
+/** ¿Tiene este permiso? El administrador los tiene todos. */
+export function tienePermiso(p: Permiso): boolean {
+  const u = usuarioActual();
+  if (!u) return false;
+  return u.rol === "admin" || u[p] === true;
 }
 
-/** ¿Puede ver el módulo de finanzas? */
+/** ¿Puede ver la historia clínica y las evaluaciones? */
+export function puedeVerHistoria(): boolean {
+  return tienePermiso("ver_historia");
+}
+
+/** ¿Puede ver las fotos y los marcados? */
+export function puedeVerFotos(): boolean {
+  return tienePermiso("ver_fotos");
+}
+
+/** ¿Ve alguna parte clínica (historia o fotos)? */
+export function puedeVerClinico(): boolean {
+  return puedeVerHistoria() || puedeVerFotos();
+}
+
+/** ¿Puede ver el módulo de finanzas y la cuenta de los pacientes? */
 export function puedeVerFinanzas(): boolean {
-  const rol = rolActual();
-  return rol === "admin" || rol === "medico";
+  return tienePermiso("ver_finanzas");
+}
+
+/** ¿Puede registrar un cobro a un paciente (viendo o no Finanzas)? */
+export function puedeCobrar(): boolean {
+  return puedeVerFinanzas() || tienePermiso("cobrar");
 }
 
 /** ¿Puede administrar usuarios del sistema? */
@@ -57,6 +107,26 @@ export function puedeAdministrar(): boolean {
 export function puedeEliminarPacientes(): boolean {
   const rol = rolActual();
   return rol === "admin" || rol === "medico";
+}
+
+/**
+ * Saca de la pantalla lo que esta persona no tiene permitido ver. Se marca en
+ * el HTML con data-solo="historia" | "fotos" | "finanzas" | "cobrar" |
+ * "clinico" (historia o fotos) | "admin". Es solo para no mostrar cosas que
+ * después fallan: la barrera real está en el servidor.
+ */
+export function aplicarPermisos(raiz: ParentNode = document): void {
+  const permitido: Record<string, boolean> = {
+    historia: puedeVerHistoria(),
+    fotos: puedeVerFotos(),
+    clinico: puedeVerClinico(),
+    finanzas: puedeVerFinanzas(),
+    cobrar: puedeCobrar(),
+    admin: puedeAdministrar(),
+  };
+  raiz.querySelectorAll<HTMLElement>("[data-solo]").forEach((el) => {
+    if (permitido[el.dataset.solo ?? ""] === false) el.remove();
+  });
 }
 
 export const NOMBRE_ROL: Record<Rol, string> = {
@@ -130,7 +200,11 @@ export async function sincronizarSesion(): Promise<void> {
   const ahora = Date.now();
   if (ahora - Number(sessionStorage.getItem(CLAVE_ULTIMO) ?? 0) < 5 * 60 * 1000) return;
 
-  const antes = pb.authStore.record?.rol;
+  const firma = () => {
+    const r = pb.authStore.record as Record<string, unknown> | null;
+    return JSON.stringify([r?.rol, r?.ver_historia, r?.ver_fotos, r?.ver_finanzas, r?.cobrar]);
+  };
+  const antes = firma();
   try {
     await pb.collection("equipo").authRefresh();
     sessionStorage.setItem(CLAVE_ULTIMO, String(ahora));
@@ -144,9 +218,10 @@ export async function sincronizarSesion(): Promise<void> {
     return;
   }
 
-  // Si le cambiaron el rol, recargamos una vez para que el menú se rearme.
+  // Si le cambiaron el rol o los permisos, recargamos una vez para que el
+  // menú y las pestañas se rearmen.
   const CLAVE = "capinoa_recarga_rol";
-  if (antes !== pb.authStore.record?.rol) {
+  if (antes !== firma()) {
     if (!sessionStorage.getItem(CLAVE)) {
       sessionStorage.setItem(CLAVE, "1");
       window.location.reload();

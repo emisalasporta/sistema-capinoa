@@ -8,6 +8,12 @@ import AppLayout from "../../layouts/AppLayout.astro";
     <div class="section-title">Mi cuenta</div>
     <div class="dl" id="misDatos"></div>
 
+    <p class="section-desc" id="claveDelAdmin" style="margin:var(--esp-3) 0 0">
+      Tu contraseña te la da el administrador del sistema. Si la olvidaste o
+      querés otra, pedísela a él.
+    </p>
+
+    <div id="zonaMiClave">
     <div class="section-title">Cambiar mi contraseña</div>
     <form class="form-grid" id="formClave">
       <div class="field">
@@ -30,6 +36,7 @@ import AppLayout from "../../layouts/AppLayout.astro";
     <p style="color:var(--muted); font-size:.82rem; margin:12px 0 0">
       Al cambiarla vas a tener que iniciar sesión de nuevo.
     </p>
+    </div>
   </section>
 
   <!-- ═════════ LICENCIA ═════════ -->
@@ -54,10 +61,10 @@ import AppLayout from "../../layouts/AppLayout.astro";
     <div class="tbl-wrap">
       <table class="tbl">
         <thead>
-          <tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Estado</th></tr>
+          <tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Puede ver</th><th>Estado</th></tr>
         </thead>
         <tbody id="filasUsuarios">
-          <tr><td colspan="4" class="vacio">Cargando…</td></tr>
+          <tr><td colspan="5" class="vacio">Cargando…</td></tr>
         </tbody>
       </table>
     </div>
@@ -123,7 +130,10 @@ import AppLayout from "../../layouts/AppLayout.astro";
 
 <script>
   import { pb } from "../../lib/pocketbase";
-  import { usuarioActual, puedeAdministrar, puedeVerClinico, NOMBRE_ROL, salir, LARGO_MINIMO_CLAVE } from "../../lib/auth";
+  import {
+    usuarioActual, puedeAdministrar, puedeVerClinico, NOMBRE_ROL, PERMISOS, salir,
+    LARGO_MINIMO_CLAVE,
+  } from "../../lib/auth";
   import { esc, aviso, mensajeDeError, fecha, ICONO } from "../../lib/ui";
   import { imagen, liberar } from "../../lib/archivos";
   import { TIPOS_REPORTE, type Reporte } from "../../lib/reportar";
@@ -134,6 +144,11 @@ import AppLayout from "../../layouts/AppLayout.astro";
   if (!admin) document.getElementById("seccionUsuarios")?.remove();
   if (!admin) document.getElementById("seccionReportes")?.remove();
   if (!puedeVerClinico()) document.getElementById("seccionRespaldos")?.remove();
+
+  // Las contraseñas del equipo las maneja el administrador: solo él cambia la
+  // suya desde acá (el servidor igual no deja que otro edite su usuario).
+  if (admin) document.getElementById("claveDelAdmin")?.remove();
+  else document.getElementById("zonaMiClave")?.remove();
 
   /* ───────── Mi cuenta ───────── */
 
@@ -192,6 +207,7 @@ import AppLayout from "../../layouts/AppLayout.astro";
           <td><b style="font-weight:600">${esc(u.nombre)}</b></td>
           <td style="color:var(--muted)">${esc(u.email)}</td>
           <td>${esc(NOMBRE_ROL[u.rol as keyof typeof NOMBRE_ROL] ?? u.rol)}</td>
+          <td style="color:var(--muted)">${esc(resumenPermisos(u))}</td>
           <td><span class="pill ${u.activo ? "good" : "neutral"}">${u.activo ? "Activo" : "Sin acceso"}</span></td>
         </tr>`
         )
@@ -202,8 +218,27 @@ import AppLayout from "../../layouts/AppLayout.astro";
         );
       });
     } catch (e) {
-      cuerpo.innerHTML = `<tr><td colspan="4" class="vacio">No se pudieron cargar los usuarios.</td></tr>`;
+      cuerpo.innerHTML = `<tr><td colspan="5" class="vacio">No se pudieron cargar los usuarios.</td></tr>`;
     }
+  }
+
+  /** "Historia, fotos y finanzas" — lo que tiene tildado, en una línea. */
+  function resumenPermisos(u: any): string {
+    if (u.rol === "admin") return "Todo";
+    const corto: Record<string, string> = {
+      ver_historia: "historia",
+      ver_fotos: "fotos",
+      ver_finanzas: "finanzas",
+      cobrar: "cobros",
+    };
+    const lista = PERMISOS.filter((p) => u[p.clave]).map((p) => corto[p.clave]);
+    // Si ve Finanzas, "cobros" sobra: ya puede cobrar.
+    const sinRepetir = u.ver_finanzas ? lista.filter((t) => t !== "cobros") : lista;
+    if (!sinRepetir.length) return "Datos de contacto y agenda";
+    const texto = sinRepetir.length === 1
+      ? sinRepetir[0]
+      : `${sinRepetir.slice(0, -1).join(", ")} y ${sinRepetir[sinRepetir.length - 1]}`;
+    return texto.charAt(0).toUpperCase() + texto.slice(1);
   }
 
   function abrirUsuario(u: any | null) {
@@ -229,9 +264,9 @@ import AppLayout from "../../layouts/AppLayout.astro";
           <div class="field">
             <label for="uRol">Rol</label>
             <select id="uRol">
-              <option value="medico"${u?.rol === "medico" ? " selected" : ""}>Médico — ve todo</option>
-              <option value="recepcion"${u?.rol === "recepcion" ? " selected" : ""}>Recepción — sin historias ni fotos</option>
-              <option value="admin"${u?.rol === "admin" ? " selected" : ""}>Administrador — acceso total</option>
+              <option value="recepcion"${!u || u?.rol === "recepcion" ? " selected" : ""}>Recepción</option>
+              <option value="medico"${u?.rol === "medico" ? " selected" : ""}>Médico</option>
+              <option value="admin"${u?.rol === "admin" ? " selected" : ""}>Administrador — todo, usuarios e historial</option>
             </select>
           </div>
           <div class="field">
@@ -241,7 +276,22 @@ import AppLayout from "../../layouts/AppLayout.astro";
           <div class="field completo">
             <label for="uClave">${u ? "Contraseña nueva (dejar vacío para no cambiarla)" : "Contraseña"} ${u ? "" : '<span class="req">*</span>'}</label>
             <input type="password" id="uClave" autocomplete="new-password" placeholder="mínimo 10 caracteres">
-            <div class="ayuda">Es provisoria: el sistema le va a pedir que ponga una propia la primera vez que entre.</div>
+            <div class="ayuda" id="uClaveAyuda"></div>
+          </div>
+          <div class="field completo">
+            <label>Además de los datos de contacto y la agenda, puede…</label>
+            <div class="apilado" id="uPermisos" style="gap:var(--esp-2)">
+              ${PERMISOS.map((p) => {
+                const on = u ? u[p.clave] === true : false;
+                return `<label class="chk${on ? " on" : ""}" data-permiso="${esc(p.clave)}" role="checkbox"
+                         tabindex="0" aria-checked="${on}">
+                    <span class="b">${ICONO.tilde}</span>
+                    <span><b style="font-weight:600">${esc(p.texto)}</b><br>
+                    <span style="color:var(--muted); font-size:var(--txt-sm)">${esc(p.ayuda)}</span></span>
+                  </label>`;
+              }).join("")}
+            </div>
+            <div class="ayuda" id="uPermisosAdmin" style="display:none">El administrador ve todo siempre.</div>
           </div>
           <div class="field completo">
             <label class="chk${u === null || u?.activo ? " on" : ""}" id="uActivo" role="checkbox" tabindex="0"
@@ -264,18 +314,49 @@ import AppLayout from "../../layouts/AppLayout.astro";
     dlg.querySelector("#uCancelar")?.addEventListener("click", cerrar);
     dlg.addEventListener("close", () => dlg.remove());
 
-    const casilla = dlg.querySelector("#uActivo") as HTMLElement;
-    const alternar = () => {
-      const on = casilla.classList.toggle("on");
-      casilla.setAttribute("aria-checked", String(on));
+    // Casillas tildables (la de "puede iniciar sesión" y las de permisos).
+    const ponerCasilla = (c: HTMLElement, on: boolean) => {
+      c.classList.toggle("on", on);
+      c.setAttribute("aria-checked", String(on));
     };
-    casilla.addEventListener("click", alternar);
-    casilla.addEventListener("keydown", (e) => {
-      if ((e as KeyboardEvent).key === " " || (e as KeyboardEvent).key === "Enter") {
+    const conectarCasilla = (c: HTMLElement) => {
+      const alternar = () => {
+        if (c.getAttribute("aria-disabled") === "true") return;
+        ponerCasilla(c, !c.classList.contains("on"));
+      };
+      c.addEventListener("click", (e) => {
         e.preventDefault();
         alternar();
+      });
+      c.addEventListener("keydown", (e) => {
+        if ((e as KeyboardEvent).key === " " || (e as KeyboardEvent).key === "Enter") {
+          e.preventDefault();
+          alternar();
+        }
+      });
+    };
+    const casilla = dlg.querySelector("#uActivo") as HTMLElement;
+    conectarCasilla(casilla);
+    const casillasPermiso = [...dlg.querySelectorAll<HTMLElement>("[data-permiso]")];
+    casillasPermiso.forEach(conectarCasilla);
+
+    // El rol propone las casillas (médico: todo; recepción: nada) y después
+    // se ajustan a mano. Al administrador no se le tilda nada: ve todo igual.
+    const selRol = dlg.querySelector("#uRol") as HTMLSelectElement;
+    const ayudaClave = dlg.querySelector("#uClaveAyuda") as HTMLElement;
+    const refrescarRol = (proponer: boolean) => {
+      const esAdmin = selRol.value === "admin";
+      (dlg.querySelector("#uPermisos") as HTMLElement).style.display = esAdmin ? "none" : "";
+      (dlg.querySelector("#uPermisosAdmin") as HTMLElement).style.display = esAdmin ? "" : "none";
+      if (proponer && !esAdmin) {
+        casillasPermiso.forEach((c) => ponerCasilla(c, selRol.value === "medico"));
       }
-    });
+      ayudaClave.textContent = esAdmin
+        ? "Es provisoria: la persona va a tener que poner una propia la primera vez que entre."
+        : "Es la contraseña que va a usar. Pasásela vos: la persona no la puede cambiar. Si la olvida, le ponés una nueva acá.";
+    };
+    selRol.addEventListener("change", () => refrescarRol(true));
+    refrescarRol(false);
 
     dlg.querySelector("#uGuardar")?.addEventListener("click", async () => {
       const boton = dlg.querySelector("#uGuardar") as HTMLButtonElement;
@@ -298,6 +379,9 @@ import AppLayout from "../../layouts/AppLayout.astro";
         rol: (dlg.querySelector("#uRol") as HTMLSelectElement).value,
         matricula: v("uMatricula"),
         activo: casilla.classList.contains("on"),
+        ...Object.fromEntries(
+          casillasPermiso.map((c) => [c.dataset.permiso!, c.classList.contains("on")])
+        ),
         emailVisibility: true,
         verified: true,
       };

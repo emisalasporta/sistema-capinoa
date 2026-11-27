@@ -145,6 +145,41 @@ export function hoyInput(): string {
   return `${d.getFullYear()}-${mes}-${dia}`;
 }
 
+/**
+ * Para momentos REALES (cuándo se guardó algo: `created`, `updated`), que
+ * PocketBase guarda en hora universal. Se muestran en hora de Catamarca.
+ * "2026-11-27 13:58:30.123Z" → { dia: "27/11/2026", hora: "10:58", clave: "2026-11-27" }
+ * (No usar para fechas de calendario como un nacimiento: esas van con `fecha`.)
+ */
+export function momentoLocal(v?: string | null): { dia: string; hora: string; clave: string } {
+  if (!v) return { dia: "", hora: "", clave: "" };
+  const d = new Date(String(v).replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return { dia: "", hora: "", clave: "" };
+  const partes = new Intl.DateTimeFormat("es-AR", {
+    timeZone: "America/Argentina/Catamarca",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(d);
+  const p = (t: string) => partes.find((x) => x.type === t)?.value ?? "";
+  return {
+    dia: `${p("day")}/${p("month")}/${p("year")}`,
+    hora: `${p("hour")}:${p("minute")}`,
+    clave: `${p("year")}-${p("month")}-${p("day")}`,
+  };
+}
+
+/**
+ * Filtro de PocketBase para momentos reales (`created`) de un rango de días
+ * de Catamarca. Un día de acá va de las 03:00 de la hora universal de ese día
+ * a las 03:00 del día siguiente (Catamarca es UTC−3 todo el año).
+ */
+export function rangoDeMomentos(desde: string, hasta: string, campo = "created"): string {
+  const partes: string[] = [];
+  if (desde) partes.push(`${campo} >= "${desde} 03:00:00.000Z"`);
+  if (hasta) partes.push(`${campo} < "${sumarDias(hasta, 1)} 03:00:00.000Z"`);
+  return partes.join(" && ");
+}
+
 /** Edad en años a partir de la fecha de nacimiento. */
 export function edad(nacimiento?: string | null): number | null {
   const p = partesDeFecha(nacimiento);
@@ -311,6 +346,16 @@ export const TOMAS: Record<string, string> = {
   detalle: "Detalle",
   otra: "Otra",
 };
+
+/**
+ * Nombre que se muestra para la toma de una foto. Si es "Otra" y Ricardo
+ * escribió cuál, se muestra lo que escribió.
+ */
+export function nombreToma(f: { toma?: string; toma_otra?: string }, porDefecto = "Foto"): string {
+  const propia = (f.toma_otra ?? "").trim();
+  if (f.toma === "otra" && propia) return propia;
+  return TOMAS[f.toma ?? ""] ?? porDefecto;
+}
 
 export const MOMENTOS: Record<string, string> = {
   consulta_inicial: "Consulta inicial",
